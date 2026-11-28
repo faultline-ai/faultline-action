@@ -96,8 +96,15 @@ next" checklist, and a "Full report" link to a hosted copy of the report.
 By default a finding never turns the check red. Whether a red check blocks
 merging is decided by your own branch protection rules.
 
-**Inline comments.** Up to five findings per pull request are also posted as
-review comments on the exact lines they refer to. When Faultline has a fix that
+**Inline comments.** Each verified finding is also posted as a review comment
+on the code, all in one review, so you get one notification. A finding goes on
+the line it cites when that line is part of the change. When the affected code
+is outside the change, the comment goes on the change that causes it, says so,
+and lists the affected places with links. A finding that cannot be placed on a
+changed line gets no inline comment. The pull request comment opens with a
+short list of the findings, each linking to its inline comment.
+
+When Faultline has a fix that
 fits inside the changed lines, the inline comment carries it as a GitHub
 suggestion you can commit from the review screen. The suggestion is labeled
 "Proposed fix (static — not execution-verified)": Faultline wrote it but did not
@@ -202,7 +209,11 @@ it with **Manage billing** on the **Billing** tab instead.
   default and is offered on the Team plan on request. It runs only when both
   are true: Faultline has enabled it for your organization, and you have turned
   it on in your workflow. The **Settings** tab shows whether it is enabled for
-  your organization.
+  your organization. When you turn it on, install your dependencies in a step
+  before the Faultline step (for example `npm ci`). Faultline runs your tests
+  in separate checkouts that reuse that install. A test that cannot be loaded
+  is listed as "not compared". It is never counted as a failing test and never
+  used as evidence for or against a finding.
 
 ## Cancel or uninstall
 
