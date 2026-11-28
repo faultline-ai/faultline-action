@@ -53,7 +53,7 @@ jobs:
 - `ANTHROPIC_API_KEY` (secret, optional): enables AI analysis under your own Anthropic account.
 - `FAULTLINE_PINNED_KEYRING`: Faultline's public signing keys, written into the workflow file as a literal value. The engine download and Faultline's authorization are both checked against them. The App's setup pull request fills in the current value. If you set up by hand, copy the workflow from the "Add the workflow" step in the Faultline portal, which includes it. The same keys are published at `https://license.tryfaultline.com/.well-known/jwks.json`. When Faultline rotates its keys, the GitHub App opens a pull request that updates this line in `.github/workflows/faultline.yml`, and in `.github/workflows/faultline-backtest.yml` if you have one.
 
-Pin to a release tag (`@v0.1.7`) or a commit SHA instead of `@v0` if you prefer exact versions.
+Pin to a release tag (`@v0.1.8`) or a commit SHA instead of `@v0` if you prefer exact versions.
 
 ## Inputs
 
@@ -62,11 +62,11 @@ Pin to a release tag (`@v0.1.7`) or a commit SHA instead of `@v0` if you prefer 
 | `mode` | `analyze` | `analyze` reviews the pull request. `index` records package and symbol names for cross-repository analysis. `qa-verify` also runs your tests and checks a preview deployment. `backtest` replays past fixes from your history; see [Backtesting past changes](#backtesting-past-changes). Availability depends on your plan. |
 | `redaction` | `paths-only` | `paths-only` uploads no code. `full` includes cited snippets in your hosted report, if your organization's policy allows it. |
 | `fail-on` | unset | Unset or `never`: findings never fail the check. `execution`: the check also fails when a regression was confirmed by actually running tests (requires `differential-testing` or `repro-synthesis`). At every setting, the check fails if the run itself fails; see [How results are reported](#how-results-are-reported). |
-| `inline-comments` | `true` | Also post verified findings as inline review comments, at most 5 per pull request. |
+| `inline-comments` | `true` | Also post verified findings as inline review comments: one comment per verified finding, in one batched review. The summary comment then opens with a list linking to each one. |
 | `intent-context` | `true` | Give the engine the pull request's title and description as context. The text is sent to Anthropic as part of the AI analysis, which runs when you supply an Anthropic API key. It is never uploaded to Faultline. |
 | `org-index` | `true` | Take part in cross-repository analysis within your organization. Uploads package names, exported symbol names and import locations; never code. Set `'false'` to opt out. |
-| `differential-testing` | `false` | Run your existing tests against the base and head of the change to confirm regressions. Requires the capability on your plan. |
-| `repro-synthesis` | `false` | Have the AI write and run a small reproduction test for a finding. Requires the capability on your plan and an Anthropic API key. |
+| `differential-testing` | `false` | Run your existing tests against the base and head of the change to confirm regressions. Requires the capability on your plan, and your dependencies installed first; see [Code execution](#code-execution). |
+| `repro-synthesis` | `false` | Have the AI write and run a small reproduction test for a finding. Requires the capability on your plan and an Anthropic API key; see [Code execution](#code-execution). |
 | `browser-qa` | `false` | In `qa-verify` mode, check the change's affected flows in a real browser against `preview-url`. |
 | `qa-test-command` | unset | The command used to run a test file, for example `pnpm vitest run`. |
 | `qa-build-command` | unset | `qa-verify` mode: an optional build or typecheck command. |
@@ -164,6 +164,34 @@ Save it at exactly `.github/workflows/faultline-backtest.yml`, and copy `FAULTLI
 
 `differential-testing` and `repro-synthesis` run code on your runner. Both are off by default and need two switches: the input in your workflow, and the capability enabled on your plan. Faultline can never turn either on by itself, and can always turn them off.
 
+### Install your dependencies first
+
+Install your dependencies in a step before the Faultline step. Faultline runs your tests in two separate checkouts of the repository, one at the base of the change and one at its head, and reuses the dependencies installed in the workspace for both:
+
+```yaml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - uses: faultline-ai/faultline-action@v0
+        with:
+          differential-testing: 'true'
+```
+
+Use your own package manager's install command (`pnpm install --frozen-lockfile`, `yarn install --immutable`). For Python, install into the runner's Python (`pip install -r requirements.txt`) before the Faultline step.
+
+What to expect:
+
+- The install is reused only when the lockfile in the workspace is identical to the one at the head of the pull request. The base checkout reuses it when its lockfile is identical too.
+- Only `node_modules` folders are reused. Files your tests need that a build step produces (a compiled `dist` folder, generated code) are not carried into the two checkouts.
+- If a test file cannot be loaded, for example because a package it imports is not installed, it is not counted as a failing test. The review lists it as "not compared" with the first line of the error, it is never used as evidence for or against a finding, and the check summary says how many tests could not run.
+
+### Generated test code
+
 Test code written by the AI is scanned before it runs and refused if it uses anything on a known list of network, process-starting, code-loading, or destructive file operations. It then runs with network proxy settings removed from its environment and a time limit on each run. The scan is a deny list, not a sandbox, so it cannot catch everything, and there is no operating-system sandbox. The main risk is prompt injection: content in your repository can influence the code the AI writes. Enable these features only where you are comfortable running test code from your repository and from the AI.
 
 ## How results are reported
@@ -173,6 +201,7 @@ Test code written by the AI is scanned before it runs and refused if it uses any
 - Whether a failed check blocks merging is decided by your repository's branch protection rules.
 - A run that cannot certify its result shows a neutral check, never a green one.
 - If uploading results to Faultline fails, your build is not failed. The check says what happened.
+- The check summary ends with the versions that produced it, as `Versions: Faultline Action <version> · engine <version>`. The same two versions are the first Faultline lines in the job log.
 - If Faultline's licensing service is briefly unavailable, runs continue for a limited time using the authorization from your last successful run.
 - A missing Anthropic key never fails a run. The run completes with deterministic analysis and says what adding the key unlocks.
 
