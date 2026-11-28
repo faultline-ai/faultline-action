@@ -53,7 +53,7 @@ jobs:
 - `ANTHROPIC_API_KEY` (secret, optional): enables AI analysis under your own Anthropic account.
 - `FAULTLINE_PINNED_KEYRING`: Faultline's public signing keys, written into the workflow file as a literal value. The engine download and Faultline's authorization are both checked against them. The App's setup pull request fills in the current value. If you set up by hand, copy the workflow from the "Add the workflow" step in the Faultline portal, which includes it. The same keys are published at `https://license.tryfaultline.com/.well-known/jwks.json`. When Faultline rotates its keys, the GitHub App opens a pull request that updates this line in `.github/workflows/faultline.yml`, and in `.github/workflows/faultline-backtest.yml` if you have one.
 
-Pin to a release tag (`@v0.1.8`) or a commit SHA instead of `@v0` if you prefer exact versions.
+Pin to a release tag (`@v0.1.9`) or a commit SHA instead of `@v0` if you prefer exact versions.
 
 ## Inputs
 
